@@ -176,7 +176,7 @@ body {
   color: #6b6233;
 }
 .scratch-note { min-height: 24px; font-size: 0.85rem; color: #8a7d35; }
-.scratch-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.scratch-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; max-height: 132px; overflow-y: auto; }
 .scratch-chip {
   font: inherit;
   font-size: 0.8rem;

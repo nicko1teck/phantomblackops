@@ -333,7 +333,12 @@
   });
   $("scratch-close").addEventListener("click", () => { pad.hidden = true; });
 
-  const quick = (window.QUICK_MESSAGES && window.QUICK_MESSAGES.starterFavorites) || ["👋 Hi!", "✅ Yes", "❌ No", "👍 OK"];
+  // Ready-made notes: plain words only (no emoji), so they read like scratch work
+  const quick = [
+    "Hi", "Yes", "No", "OK", "Thanks", "Love you", "Miss you", "I'm fine", "I'm done", "Help please",
+    "Pick me up", "On my way", "Can't talk now", "Talk later", "Call me", "I'm hungry", "I'm bored",
+    "What's for dinner?", "See you soon", "Good night",
+  ];
   $("scratch-chips").innerHTML = quick.map((t) => `<button type="button" class="scratch-chip">${esc(t)}</button>`).join("");
   $("scratch-chips").addEventListener("click", (e) => {
     const b = e.target.closest(".scratch-chip");
