@@ -1653,7 +1653,6 @@ if (IS_DOSSIER) {
           dirList.innerHTML = agents.map((a) => {
             const name = escapeHtml(a.agent_name);
             let actions = "";
-            const codeBtn = `<button class="comms-btn" data-act="course-code" type="button">🧮 ${a.has_code ? "New" : "Set"} course code</button>`;
             const eyeBtn = `<button class="comms-btn" data-act="${a.eye_gaze ? "eye-gaze-off" : "eye-gaze-on"}" type="button">👁️ Eye-gaze mode: ${a.eye_gaze ? "On" : "Off"}</button>`;
             if (a.is_director) actions = `<span class="dir-note">That's you</span>${eyeBtn}
               <button class="comms-btn" data-act="reset-pin" type="button">🔢 ${a.has_pin ? "Change" : "Set"} math-site PIN</button>`;
@@ -1662,7 +1661,7 @@ if (IS_DOSSIER) {
               <button class="comms-btn" data-act="reject" type="button">✕ Reject</button>`;
             else actions = `
               <button class="comms-btn" data-act="reset-pin" type="button">🔢 Set PIN</button>
-              ${a.status === "active" ? codeBtn + eyeBtn : ""}
+              ${a.status === "active" ? eyeBtn : ""}
               ${a.status === "active"
                 ? `<button class="comms-btn" data-act="deactivate" type="button">Switch off</button>`
                 : `<button class="comms-btn" data-act="activate" type="button">Switch on</button>`}`;
@@ -1670,8 +1669,8 @@ if (IS_DOSSIER) {
               <div class="dir-row ${a.status === "pending" ? "is-pending" : ""}" data-agent="${name}">
                 ${avatar(a.agent_name)}
                 <div class="dir-info">
-                  <div class="convo-name">${name}${a.is_director ? " 🎖️" : ""}</div>
-                  <div class="dir-sub">${statusLabel[a.status] || escapeHtml(a.status)}${!a.has_pin ? (a.is_director ? " · no math-site PIN yet" : " · no PIN yet") : ""}${a.has_code ? " · 🧮 has course code" : ""}
+                  <div class="convo-name">${name}${a.is_director ? " 🎖️" : ""} <span class="dir-sub">· #${escapeHtml(a.id)}</span></div>
+                  <div class="dir-sub">${statusLabel[a.status] || escapeHtml(a.status)}${!a.has_pin ? (a.is_director ? " · no math-site PIN yet" : " · no PIN yet") : ""}
                     ${a.email ? ` · ${escapeHtml(a.email)}` : ""}</div>
                   ${a.bio ? `<div class="dir-sub">“${escapeHtml(a.bio)}”</div>` : ""}
                 </div>
@@ -1701,18 +1700,12 @@ if (IS_DOSSIER) {
           if (!/^\d{4}$/.test(pin.trim())) return alert("PIN must be exactly 4 numbers.");
           body = { pin: pin.trim() };
         }
-        if (act === "course-code") {
-          const code = prompt(`Course code for ${agent} on the math site.\nType one (6-20 letters or numbers), or leave blank for a random one.\nThis replaces any old code.`);
-          if (code === null) return;
-          body = { code: code.trim() };
-        }
         const res = await api(`/api/director/agents/${encodeURIComponent(agent)}/${act}`, {
           method: "POST",
           body: JSON.stringify(body),
         }).catch(() => ({}));
         if (!res.success) alert(res.message || "That didn't work.");
         else if (act === "reset-pin") alert(`${agent}'s PIN is set.`);
-        else if (act === "course-code") alert(`${agent}'s course code is:\n\n${res.code}\n\nWrite it down. It won't be shown again (you can always make a new one).`);
         loadDirector();
       });
 

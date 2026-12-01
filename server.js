@@ -100,7 +100,7 @@ async function upgradeDatabase() {
   await addColumn("messages", "burned_at", "DATETIME NULL");
   // Which front door a message came through: NULL = this app, 'math_site' = the math practice domain
   await addColumn("messages", "sent_from", "VARCHAR(16) NULL");
-  // Course code for the math site: stored only as a keyed hash, never the code itself
+  // (old, no longer used: separate course codes. The PIN is the course code now.)
   await addColumn("agents", "course_code_key", "VARCHAR(64) NULL");
   // Eye-gaze mode (math site): one click on the owl shows a message and leaves it up
   await addColumn("agents", "eye_gaze", "TINYINT NOT NULL DEFAULT 0");
@@ -357,12 +357,10 @@ app.post("/api/login", wrap(async (req, res) => {
 }));
 
 // ---------------------------------------------------------
-// Course code login (the math site's door).
-//   - an agent's own 4-digit PIN works as their course code
-//   - or a longer code the Director set for them (stored only as a keyed hash)
+// Course code login (the math site's door): the "course code" is the agent's own 4-digit PIN.
+// (The Director signs in to the app with a password; their PIN only works here.)
 // ---------------------------------------------------------
 const normCode = (c) => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-const codeKey = (c) => crypto.createHmac("sha256", config.SESSION_SECRET).update("course:" + normCode(c)).digest("hex");
 const scryptAsync = (secret, salt) => new Promise((ok, no) =>
   crypto.scrypt(String(secret), salt, 64, (err, key) => (err ? no(err) : ok(key))));
 async function checkSecretAsync(secret, stored) {
@@ -384,9 +382,6 @@ app.post("/api/course/join", wrap(async (req, res) => {
     // math site; signing in to the app itself still takes the Director's password.)
     const rows = await q("SELECT agent_name, pin_hash FROM agents WHERE status = 'active' AND pin_hash IS NOT NULL");
     for (const r of rows) if (await checkSecretAsync(code, r.pin_hash)) matches.push(r.agent_name);
-  } else if (code.length >= 6) {
-    const rows = await q("SELECT agent_name FROM agents WHERE status = 'active' AND course_code_key = ?", [codeKey(code)]);
-    matches = rows.map((r) => r.agent_name);
   }
   if (matches.length > 1) {
     // two agents share that PIN: we can't tell who this is
@@ -457,8 +452,9 @@ app.post("/api/register", wrap(async (req, res) => {
 // Agents
 // ---------------------------------------------------------
 app.get("/api/agents", requireAgent, wrap(async (req, res) => {
-  const rows = await q("SELECT agent_name FROM agents WHERE status = 'active' ORDER BY agent_name ASC");
-  res.json({ success: true, agents: rows.map((r) => r.agent_name) });
+  const rows = await q("SELECT id, agent_name FROM agents WHERE status = 'active' ORDER BY agent_name ASC");
+  // numbers = each agent's permanent account number (the math site shows these instead of names)
+  res.json({ success: true, agents: rows.map((r) => r.agent_name), numbers: Object.fromEntries(rows.map((r) => [r.agent_name, r.id])) });
 }));
 
 async function activeAgentNamed(name) {
@@ -748,8 +744,8 @@ app.get("/api/locations", requireAgent, wrap(async (req, res) => {
 // Director Console
 // ---------------------------------------------------------
 app.get("/api/director/agents", requireAgent, requireDirector, wrap(async (req, res) => {
-  const rows = await q("SELECT agent_name, email, bio, status, is_director, (pin_hash IS NOT NULL) AS has_pin, (course_code_key IS NOT NULL) AS has_code, eye_gaze FROM agents ORDER BY status DESC, agent_name ASC");
-  res.json({ success: true, agents: rows.map((r) => ({ ...r, is_director: !!r.is_director, has_pin: !!r.has_pin, has_code: !!r.has_code, eye_gaze: !!r.eye_gaze })) });
+  const rows = await q("SELECT id, agent_name, email, bio, status, is_director, (pin_hash IS NOT NULL) AS has_pin, eye_gaze FROM agents ORDER BY status DESC, agent_name ASC");
+  res.json({ success: true, agents: rows.map((r) => ({ ...r, is_director: !!r.is_director, has_pin: !!r.has_pin, eye_gaze: !!r.eye_gaze })) });
 }));
 
 // Dark Mode on/off. The very first time it's switched on, the Director's location
@@ -849,7 +845,7 @@ app.post("/api/director/agents/:name/:action", requireAgent, requireDirector, wr
   const rows = await q("SELECT agent_name, is_director FROM agents WHERE agent_name = ?", [name]);
   const target = rows[0];
   if (!target) return res.status(404).json({ success: false, message: "No such agent" });
-  if (target.is_director && !["reset-pin", "course-code", "eye-gaze-on", "eye-gaze-off"].includes(action)) {
+  if (target.is_director && !["reset-pin", "eye-gaze-on", "eye-gaze-off"].includes(action)) {
     return res.status(400).json({ success: false, message: "Can't change the Director's own account here" });
   }
 
@@ -866,17 +862,6 @@ app.post("/api/director/agents/:name/:action", requireAgent, requireDirector, wr
     misses.delete(name.toLowerCase());
   } else if (action === "eye-gaze-on" || action === "eye-gaze-off") {
     await q("UPDATE agents SET eye_gaze = ? WHERE agent_name = ?", [action === "eye-gaze-on" ? 1 : 0, name]);
-  } else if (action === "course-code") {
-    // Director types a code, or leaves it blank for a random one. Shown once, here.
-    let code = normCode(req.body?.code);
-    const ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I/L mix-ups
-    if (!code) code = Array.from(crypto.randomBytes(6), (b) => ABC[b % ABC.length]).join("");
-    if (code.length < 6 || code.length > 20) return res.status(400).json({ success: false, message: "Course code must be 6 to 20 letters or numbers" });
-    const taken = await q("SELECT agent_name FROM agents WHERE course_code_key = ? AND agent_name <> ?", [codeKey(code), name]);
-    if (taken.length) return res.status(400).json({ success: false, message: "That code is already used. Pick another." });
-    await q("UPDATE agents SET course_code_key = ? WHERE agent_name = ?", [codeKey(code), name]);
-    console.log(`🎖️  Director ${req.agent.name}: course code set for ${target.agent_name}`);
-    return res.json({ success: true, code });
   } else {
     return res.status(400).json({ success: false, message: "Unknown action" });
   }

@@ -314,14 +314,18 @@
   }
 
   // ---- OUT: the Scratch Pad ----
+  // "to:" shows each agent's number, never a name (1 = Daddy-O, and so on)
   async function fillRecipients() {
     const [agentsData, convos] = await Promise.all([api("/api/agents", { background: true }).catch(() => ({})), refreshNews()]);
-    const names = (agentsData.agents || []).filter((n) => n && n.toLowerCase() !== me.toLowerCase());
-    const order = [...(convos || []).map((c) => c.agent), ...names]
-      .filter((n, i, all) => all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i);
+    const nums = agentsData.numbers || {};
+    const names = (agentsData.agents || []).filter((n) => n && n.toLowerCase() !== me.toLowerCase() && nums[n] != null)
+      .sort((a, b) => nums[a] - nums[b]);
     const keep = to.value;
-    to.innerHTML = order.map((n) => `<option value="${esc(n)}">to: ${esc(n)}</option>`).join("");
-    if (keep && order.includes(keep)) to.value = keep;
+    to.innerHTML = names.map((n) => `<option value="${esc(n)}">to: ${esc(nums[n])}</option>`).join("");
+    // start on whoever he talked with last
+    const last = (convos || []).map((c) => c.agent).find((n) => names.includes(n));
+    if (keep && names.includes(keep)) to.value = keep;
+    else if (last) to.value = last;
   }
   star.addEventListener("click", () => {
     if (!me) return; // just a star
